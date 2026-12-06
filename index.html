@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TBS Company Projects 2026–27</title>
+<style>
+:root{--b:#0b3d6e;--g:#f4f6f9;--r:#b3261e;--ok:#1b7f3b}
+*{box-sizing:border-box}body{font:14px/1.45 system-ui,sans-serif;margin:0;background:var(--g);color:#1b1b1b}
+header{background:var(--b);color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:16px;margin:0 12px 0 0}nav button{background:none;border:0;color:#cfe0f3;padding:6px 10px;cursor:pointer;font-size:14px}
+nav button.on{color:#fff;border-bottom:2px solid #fff}main{padding:16px;max-width:1200px;margin:auto}
+section{background:#fff;border-radius:8px;padding:16px;box-shadow:0 1px 3px #0002}
+table{border-collapse:collapse;width:100%}th,td{padding:6px 8px;border-bottom:1px solid #e5e8ec;text-align:left;vertical-align:top}
+th{background:#eef2f6;position:sticky;top:0}input,select,textarea{width:100%;padding:7px;border:1px solid #bbb;border-radius:6px;font:inherit}
+textarea{min-height:110px}button.p{background:var(--b);color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
+button.s{background:#fff;border:1px solid var(--b);color:var(--b);border-radius:6px;padding:6px 10px;cursor:pointer}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0}
+.bar{background:#dbe6f2;height:14px;border-radius:7px}.bar i{display:block;height:100%;background:var(--b);border-radius:7px}
+.tag{padding:2px 8px;border-radius:10px;background:#e8eef6;font-size:12px}.LOCKED{background:#fde4e2;color:var(--r)}.ALLOWED{background:#e0f3e5;color:var(--ok)}
+#toast{position:fixed;bottom:16px;right:16px;background:#222;color:#fff;padding:10px 14px;border-radius:8px;display:none;max-width:420px}
+.card{border:1px solid #d6dce3;border-radius:8px;padding:12px;margin:10px 0}.muted{color:#667}
+</style></head><body>
+<header><h1>TBS Company Projects 2026–27</h1>
+<nav>
+<button data-v="dashboard">Dashboard</button><button data-v="pipeline">Pipeline</button>
+<button data-v="assistant">AI Assistant</button><button data-v="drafts">Drafts</button>
+<button data-v="inbox">Inbox feed</button><button data-v="settings">Settings</button></nav>
+<button class="s" id="syncBtn">Sync inbox now</button></header>
+<main>
+<section id="dashboard"></section>
+<section id="pipeline" hidden></section>
+<section id="assistant" hidden>
+ <h3>Tell me what happened</h3>
+ <div class="row"><select id="channel"><option>email</option><option>text</option><option>call</option><option>LinkedIn</option><option>meeting</option></select></div>
+ <textarea id="note" placeholder="e.g. Jennie at Designist emailed back: interested but worried about time. Or: Draft first outreach to Foxford."></textarea>
+ <p><button class="p" id="analyse">Analyse</button></p>
+ <div id="proposal"></div>
+</section>
+<section id="drafts" hidden></section>
+<section id="inbox" hidden></section>
+<section id="settings" hidden>
+ <h3>Connection</h3>
+ <p class="muted">Stored only in this browser. Nothing secret is in the GitHub repo.</p>
+ <label>Apps Script web app URL</label><input id="s-url">
+ <label>App token</label><input id="s-token" type="password"><p><button class="p" id="saveS">Save</button></p>
+</section>
+</main><div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S={data:null,prop:null};
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',5000)}
+async function api(action,payload={}){
+ const url=localStorage.getItem('url'),token=localStorage.getItem('token');
+ if(!url||!token){show('settings');throw new Error('Set URL and token in Settings first')}
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token,action,payload})});
+ const j=await r.json();if(!j.ok)throw new Error(j.error);return j.data}
+function show(v){document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==v);
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+ if(!['settings','assistant'].includes(v))load()}
+async function load(){try{S.data=await api('getAll');render()}catch(e){toast(e.message)}}
+function render(){const d=S.data;
+ const max=Math.max(1,...Object.values(d.counts));const total=d.pipeline.length;
+ $('#dashboard').innerHTML=`<h3>Pipeline stages (${total} companies, ${d.today})</h3><table>`+
+  d.stages.map(s=>`<tr><td>${esc(s)}</td><td>${d.counts[s]}</td><td style="width:50%"><div class="bar"><i style="width:${d.counts[s]/max*100}%"></i></div></td></tr>`).join('')+
+  `</table><h3>Reminder gate</h3><p>${Object.entries(d.gates).map(([k,v])=>`<span class="tag ${k}">${k}: ${v}</span>`).join(' ')}</p>
+  <h3>Reminders due (${d.due.length})</h3><p class="muted">Stage = Outreach Sent, due date reached, no reminder logged. Check Gmail first for the 23 Nov batch.</p>`+
+  `<table>`+d.due.map(r=>`<tr><td>${esc(r.company)}</td><td>${esc(r.contact)}</td><td>${esc(r.due)}</td><td><button class="s" onclick="remind('${esc(r.id)}')">Draft reminder</button></td></tr>`).join('')+`</table>
+  <h3>Milestones</h3><table>`+d.milestones.map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.stage)}</td><td>${esc(m.action)}</td><td>${esc(m.status)}</td></tr>`).join('')+`</table>`;
+ $('#pipeline').innerHTML=`<div class="row"><input id="q" placeholder="Search company / contact"><select id="sf"><option value="">All stages</option>${d.stages.map(s=>`<option>${esc(s)}</option>`).join('')}</select></div><div id="ptab"></div>`;
+ $('#q').oninput=$('#sf').onchange=ptab;ptab();
+ $('#drafts').innerHTML=`<h3>Drafts awaiting your review (${d.drafts.length})</h3><p class="muted">Edit in Gmail if needed, then send here or from Gmail.</p>`+
+  d.drafts.map(x=>`<div class="card"><b>${esc(x.company)}</b> → ${esc(x.to)}<br><b>${esc(x.subject)}</b><pre style="white-space:pre-wrap;font:inherit">${esc(x.body)}</pre>
+  <button class="p" onclick="sendD('${esc(x.draftid)}')">Send</button> <button class="s" onclick="discD('${esc(x.draftid)}')">Discard</button>
+  <a href="https://mail.google.com/mail/u/0/#drafts" target="_blank">Open Gmail drafts</a></div>`).join('');
+ $('#inbox').innerHTML=`<h3>Label: CompanyProjectCoordinator (latest 60)</h3><table><tr><th>When</th><th>Dir</th><th>Company</th><th>Subject</th><th>AI intent</th><th>Suggested stage</th><th>Summary</th></tr>`+
+  d.inbox.map(m=>`<tr><td>${esc(m.timestamp)}</td><td>${esc(m.direction)}</td><td>${esc(m.company)}</td><td>${esc(m.subject)}</td><td>${esc(m.aiintent)}</td><td>${esc(m.aisuggestedstage)}</td><td>${esc(m.aisummary)}</td></tr>`).join('')+`</table>`}
+function ptab(){const q=($('#q').value||'').toLowerCase(),sf=$('#sf').value;
+ $('#ptab').innerHTML=`<table><tr><th>ID</th><th>Company</th><th>Contact</th><th>Stage</th><th>Gate</th><th>1st email</th><th>Reminder due</th><th>Last reply</th><th>Next action</th></tr>`+
+ S.data.pipeline.filter(r=>(!sf||r.stage===sf)&&(!q||(r.company+r.contact+r.email).toLowerCase().includes(q))).map(r=>
+ `<tr><td>${esc(r.id)}</td><td>${esc(r.company)}</td><td>${esc(r.contact)}</td><td><span class="tag">${esc(r.stage)}</span></td><td><span class="tag ${esc(r.gate)}">${esc(r.gate)}</span></td><td>${esc(r.first)}</td><td>${esc(r.due)}</td><td>${esc(r.lastReply)} ${esc(r.intent)}</td><td>${esc(r.next)}</td></tr>`).join('')+`</table>`}
+async function remind(id){try{await api('reminderDraft',{company_id:id});toast('Draft created and labelled. Review it in Drafts.');load()}catch(e){toast(e.message)}}
+async function sendD(id){if(!confirm('Send this email now?'))return;try{await api('sendDraft',{draft_id:id});toast('Sent and logged');load()}catch(e){toast(e.message)}}
+async function discD(id){try{await api('discardDraft',{draft_id:id});load()}catch(e){toast(e.message)}}
+$('#analyse').onclick=async()=>{
+ const text=$('#note').value.trim();if(!text)return;$('#proposal').innerHTML='Thinking…';
+ try{if(!S.data)S.data=await api('getAll');S.prop=await api('parse',{text,channel:$('#channel').value});propUI()}catch(e){$('#proposal').innerHTML='';toast(e.message)}};
+function propUI(){const p=S.prop,d=S.data;const dr=p.draft||{};
+ $('#proposal').innerHTML=`<div class="card"><p class="muted">Confidence ${p.confidence} · current stage: ${esc(p.current_stage)} ${(p.warnings||[]).map(w=>'· ⚠ '+esc(w)).join(' ')}</p>
+ <div class="row"><div><label>Company</label><select id="p-co">${d.pipeline.map(r=>`<option value="${esc(r.id)}" ${String(r.id)===String(p.company_id)?'selected':''}>${esc(r.company)} (${esc(r.contact)})</option>`).join('')}</select></div>
+ <div><label>New stage</label><select id="p-stage"><option value="">(no change)</option>${d.stages.map(s=>`<option ${s===p.new_stage?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
+ <div><label>Direction</label><select id="p-dir"><option value="in" ${p.direction!=='outbound'?'selected':''}>They contacted me</option><option value="out" ${p.direction==='outbound'?'selected':''}>I contacted them</option></select></div></div>
+ <label>Note for sheet</label><input id="p-sum" value="${esc(p.summary)}"><label>Next action</label><input id="p-next" value="${esc(p.next_action)}">
+ <h4>Draft email ${dr.needed?'':'(none suggested)'}</h4>
+ <div class="row"><div><label>To</label><input id="p-to" value="${esc(p.to)}"></div><div><label>Type</label><select id="p-type">${['reply','first','reminder','other'].map(t=>`<option ${t===dr.type?'selected':''}>${t}</option>`).join('')}</select></div></div>
+ <label>Subject</label><input id="p-sub" value="${esc(dr.subject)}"><label>Body</label><textarea id="p-body" style="min-height:240px">${esc(dr.body)}</textarea>
+ <p><label><input type="checkbox" id="p-att" style="width:auto"> Attach overview PDF</label></p>
+ <button class="p" onclick="save(false)">Save to sheet only</button> <button class="p" onclick="save(true)">Save + create Gmail draft</button></div>`}
+async function save(withDraft){const p=S.prop;const cid=$('#p-co').value;
+ try{await api('apply',{company_id:cid,new_stage:$('#p-stage').value||null,inbound:$('#p-dir').value==='in',intent:p.intent,channel:$('#channel').value,
+  summary:$('#p-sum').value,next_action:$('#p-next').value,field_updates:p.field_updates||{}});
+  if(withDraft&&$('#p-body').value.trim()){await api('createDraft',{company_id:cid,to:$('#p-to').value,subject:$('#p-sub').value,body:$('#p-body').value,attach:$('#p-att').checked,type:$('#p-type').value});toast('Sheet updated; draft created and labelled. Review in Drafts.')}
+  else toast('Sheet updated');$('#proposal').innerHTML='';$('#note').value='';S.data=null;
+ }catch(e){toast(e.message)}}
+$('#saveS').onclick=()=>{localStorage.setItem('url',$('#s-url').value.trim());localStorage.setItem('token',$('#s-token').value.trim());toast('Saved');show('dashboard')};
+$('#syncBtn').onclick=async()=>{try{const r=await api('sync');toast('Synced: '+JSON.stringify(r));load()}catch(e){toast(e.message)}};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+$('#s-url').value=localStorage.getItem('url')||'';show(localStorage.getItem('url')?'dashboard':'settings');
+</script></body></html>
