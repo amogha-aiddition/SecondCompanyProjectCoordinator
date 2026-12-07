@@ -22,8 +22,7 @@ button.s{background:#fff;border:1px solid var(--b);color:var(--b);border-radius:
 <nav>
 <button data-v="dashboard">Dashboard</button><button data-v="pipeline">Pipeline</button>
 <button data-v="assistant">AI Assistant</button><button data-v="drafts">Drafts</button>
-<button data-v="inbox">Inbox feed</button><button data-v="settings">Settings</button></nav>
-<button data-v="leads">Leads</button>
+<button data-v="inbox">Inbox feed</button><button data-v="leads">Leads</button><button data-v="settings">Settings</button></nav>
 <button class="s" id="syncBtn">Sync inbox now</button></header>
 <main>
 <section id="dashboard"></section>
@@ -49,7 +48,7 @@ button.s{background:#fff;border:1px solid var(--b);color:var(--b);border-radius:
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let S={data:null,prop:null};
-function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',5000)}
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',7000)}
 async function api(action,payload={}){
  const url=localStorage.getItem('url'),token=localStorage.getItem('token');
  if(!url||!token){show('settings');throw new Error('Set URL and token in Settings first')}
@@ -59,31 +58,32 @@ function show(v){document.querySelectorAll('main>section').forEach(s=>s.hidden=s
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
  if(!['settings','assistant'].includes(v))load()}
 async function load(){try{S.data=await api('getAll');render()}catch(e){toast(e.message)}}
- 
+
 function render(){const d=S.data;
  const max=Math.max(1,...Object.values(d.counts));const total=d.pipeline.length;
  $('#dashboard').innerHTML=`<h3>Pipeline stages (${total} companies, ${d.today})</h3><table>`+
   d.stages.map(s=>`<tr><td>${esc(s)}</td><td>${d.counts[s]}</td><td style="width:50%"><div class="bar"><i style="width:${d.counts[s]/max*100}%"></i></div></td></tr>`).join('')+
   `</table><h3>Reminder gate</h3><p>${Object.entries(d.gates).map(([k,v])=>`<span class="tag ${k}">${k}: ${v}</span>`).join(' ')}</p>
-  <h3>Reminders due (${d.due.length})</h3><p class="muted">Stage = Outreach Sent, due date reached, no reminder logged. Check Gmail first for the 23 Nov batch.</p>`+
+  <h3>Reminders due (${d.due.length})</h3><p class="muted">Stage = Outreach Sent, due date reached, no reminder logged. Contacts named "Team" must get a named person first.</p>`+
   `<table>`+d.due.map(r=>`<tr><td>${esc(r.company)}</td><td>${esc(r.contact)}</td><td>${esc(r.due)}</td><td><button class="s" onclick="remind('${esc(r.id)}')">Draft reminder</button></td></tr>`).join('')+`</table>
   <h3>Milestones</h3><table>`+d.milestones.map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.stage)}</td><td>${esc(m.action)}</td><td>${esc(m.status)}</td></tr>`).join('')+`</table>`;
  $('#pipeline').innerHTML=`<div class="row"><input id="q" placeholder="Search company / contact"><select id="sf"><option value="">All stages</option>${d.stages.map(s=>`<option>${esc(s)}</option>`).join('')}</select></div><div id="ptab"></div>`;
  $('#q').oninput=$('#sf').onchange=ptab;ptab();
- $('#drafts').innerHTML=`<h3>Drafts awaiting your review (${d.drafts.length})</h3><p class="muted">Edit in Gmail if needed, then send here or from Gmail.</p>`+
+ $('#drafts').innerHTML=`<h3>Drafts awaiting your review (${d.drafts.length})</h3><p class="muted">Check the To/CC in Gmail, edit if needed, then send here or from Gmail.</p>`+
   d.drafts.map(x=>`<div class="card"><b>${esc(x.company)}</b> → ${esc(x.to)}<br><b>${esc(x.subject)}</b><pre style="white-space:pre-wrap;font:inherit">${esc(x.body)}</pre>
   <button class="p" onclick="sendD('${esc(x.draftid)}')">Send</button> <button class="s" onclick="discD('${esc(x.draftid)}')">Discard</button>
   <a href="https://mail.google.com/mail/u/0/#drafts" target="_blank">Open Gmail drafts</a></div>`).join('');
  $('#inbox').innerHTML=`<h3>Label: CompanyProjectCoordinator (latest 60)</h3><table><tr><th>When</th><th>Dir</th><th>Company</th><th>Subject</th><th>AI intent</th><th>Suggested stage</th><th>Summary</th></tr>`+
-  d.inbox.map(m=>`<tr><td>${esc(m.timestamp)}</td><td>${esc(m.direction)}</td><td>${esc(m.company)}</td><td>${esc(m.subject)}</td><td>${esc(m.aiintent)}</td><td>${esc(m.aisuggestedstage)}</td><td>${esc(m.aisummary)}</td></tr>`).join('')+`</table>`}
+  d.inbox.map(m=>`<tr><td>${esc(m.timestamp)}</td><td>${esc(m.direction)}</td><td>${esc(m.company)}</td><td>${esc(m.subject)}</td><td>${esc(m.aiintent)}</td><td>${esc(m.aisuggestedstage)}</td><td>${esc(m.aisummary)}</td></tr>`).join('')+`</table>`;
+ leadsUI();
+}
 function ptab(){const q=($('#q').value||'').toLowerCase(),sf=$('#sf').value;
  $('#ptab').innerHTML=`<table><tr><th>ID</th><th>Company</th><th>Contact</th><th>Stage</th><th>Gate</th><th>1st email</th><th>Reminder due</th><th>Last reply</th><th>Next action</th></tr>`+
  S.data.pipeline.filter(r=>(!sf||r.stage===sf)&&(!q||(r.company+r.contact+r.email).toLowerCase().includes(q))).map(r=>
  `<tr><td>${esc(r.id)}</td><td>${esc(r.company)}</td><td>${esc(r.contact)}</td><td><span class="tag">${esc(r.stage)}</span></td><td><span class="tag ${esc(r.gate)}">${esc(r.gate)}</span></td><td>${esc(r.first)}</td><td>${esc(r.due)}</td><td>${esc(r.lastReply)} ${esc(r.intent)}</td><td>${esc(r.next)}</td></tr>`).join('')+`</table>`}
-async function remind(id){try{await api('reminderDraft',{company_id:id});toast('Draft created and labelled. Review it in Drafts.');load()}catch(e){toast(e.message)}}
+async function remind(id){try{toast('Drafting…');const r=await api('reminderDraft',{company_id:id});toast((r.threaded?'Threaded reply':'New email (not threaded)')+' | To: '+r.to+' | CC: '+r.cc);load()}catch(e){toast(e.message)}}
 async function sendD(id){if(!confirm('Send this email now?'))return;try{await api('sendDraft',{draft_id:id});toast('Sent and logged');load()}catch(e){toast(e.message)}}
-async function discD(id){try{await api('discardDraft',{draft_id:id});load()}catch(e){toast(e.message)}
-                        leadsUI();}
+async function discD(id){try{await api('discardDraft',{draft_id:id});load()}catch(e){toast(e.message)}}
 function leadsUI(){const L=S.data.leads||[];
  $('#leads').innerHTML=`<h3>Find companies and contacts</h3>
  <div class="row"><input id="lq" placeholder="Optional focus, e.g. food and drink, Dublin charities"><input id="ln" type="number" value="8" min="1" max="12"></div>
@@ -98,7 +98,7 @@ async function findNew(){toast('Searching… this can take a minute');try{const 
 async function findCon(){toast('Searching…');try{const r=await api('findContacts');toast('Found results for '+r.added+' of '+(r.looked_up||0));load()}catch(e){toast(e.message)}}
 async function apL(r){try{await api('approveLead',{row:r});toast('Added to Pipeline');load()}catch(e){toast(e.message)}}
 async function rjL(r){try{await api('rejectLead',{row:r});load()}catch(e){toast(e.message)}}
- 
+
 $('#analyse').onclick=async()=>{
  const text=$('#note').value.trim();if(!text)return;$('#proposal').innerHTML='Thinking…';
  try{if(!S.data)S.data=await api('getAll');S.prop=await api('parse',{text,channel:$('#channel').value});propUI()}catch(e){$('#proposal').innerHTML='';toast(e.message)}};
@@ -116,8 +116,11 @@ function propUI(){const p=S.prop,d=S.data;const dr=p.draft||{};
 async function save(withDraft){const p=S.prop;const cid=$('#p-co').value;
  try{await api('apply',{company_id:cid,new_stage:$('#p-stage').value||null,inbound:$('#p-dir').value==='in',intent:p.intent,channel:$('#channel').value,
   summary:$('#p-sum').value,next_action:$('#p-next').value,field_updates:p.field_updates||{}});
-  if(withDraft&&$('#p-body').value.trim()){await api('createDraft',{company_id:cid,to:$('#p-to').value,subject:$('#p-sub').value,body:$('#p-body').value,attach:$('#p-att').checked,type:$('#p-type').value});toast('Sheet updated; draft created and labelled. Review in Drafts.')}
-  else toast('Sheet updated');$('#proposal').innerHTML='';$('#note').value='';S.data=null;
+  if(withDraft&&$('#p-body').value.trim()){
+   const dr=await api('createDraft',{company_id:cid,to:$('#p-to').value,subject:$('#p-sub').value,body:$('#p-body').value,attach:$('#p-att').checked,type:$('#p-type').value});
+   toast((dr.threaded?'Threaded reply':'New email (not threaded)')+' | To: '+dr.to+' | CC: '+dr.cc);
+  } else toast('Sheet updated');
+  $('#proposal').innerHTML='';$('#note').value='';S.data=null;
  }catch(e){toast(e.message)}}
 $('#saveS').onclick=()=>{localStorage.setItem('url',$('#s-url').value.trim());localStorage.setItem('token',$('#s-token').value.trim());toast('Saved');show('dashboard')};
 $('#syncBtn').onclick=async()=>{try{const r=await api('sync');toast('Synced: '+JSON.stringify(r));load()}catch(e){toast(e.message)}};
