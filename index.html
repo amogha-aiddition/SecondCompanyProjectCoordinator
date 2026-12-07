@@ -15,17 +15,19 @@ button.s{background:#fff;border:1px solid var(--b);color:var(--b);border-radius:
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0}
 .bar{background:#dbe6f2;height:14px;border-radius:7px}.bar i{display:block;height:100%;background:var(--b);border-radius:7px}
 .tag{padding:2px 8px;border-radius:10px;background:#e8eef6;font-size:12px}.LOCKED{background:#fde4e2;color:var(--r)}.ALLOWED{background:#e0f3e5;color:var(--ok)}
+.late{background:#fde4e2;color:var(--r)}
 #toast{position:fixed;bottom:16px;right:16px;background:#222;color:#fff;padding:10px 14px;border-radius:8px;display:none;max-width:420px}
 .card{border:1px solid #d6dce3;border-radius:8px;padding:12px;margin:10px 0}.muted{color:#667}
 </style></head><body>
 <header><h1>TBS Company Projects 2026–27</h1>
 <nav>
-<button data-v="dashboard">Dashboard</button><button data-v="pipeline">Pipeline</button>
+<button data-v="toreply">To reply</button><button data-v="dashboard">Dashboard</button><button data-v="pipeline">Pipeline</button>
 <button data-v="assistant">AI Assistant</button><button data-v="drafts">Drafts</button>
 <button data-v="inbox">Inbox feed</button><button data-v="leads">Leads</button><button data-v="settings">Settings</button></nav>
 <button class="s" id="syncBtn">Sync inbox now</button></header>
 <main>
-<section id="dashboard"></section>
+<section id="toreply"></section>
+<section id="dashboard" hidden></section>
 <section id="pipeline" hidden></section>
 <section id="assistant" hidden>
  <h3>Tell me what happened</h3>
@@ -59,9 +61,10 @@ function show(v){document.querySelectorAll('main>section').forEach(s=>s.hidden=s
  if(!['settings','assistant'].includes(v))load()}
 async function load(){try{S.data=await api('getAll');render()}catch(e){toast(e.message)}}
 
-function render(){const d=S.data;
+function render(){const d=S.data;const nr=(d.needsReply||[]).length;
+ document.querySelector('nav button[data-v="toreply"]').textContent='To reply ('+nr+')';
  const max=Math.max(1,...Object.values(d.counts));const total=d.pipeline.length;
- $('#dashboard').innerHTML=`<h3>Pipeline stages (${total} companies, ${d.today})</h3><table>`+
+ $('#dashboard').innerHTML=`<h3>Waiting for your reply: ${nr}</h3><h3>Pipeline stages (${total} companies, ${d.today})</h3><table>`+
   d.stages.map(s=>`<tr><td>${esc(s)}</td><td>${d.counts[s]}</td><td style="width:50%"><div class="bar"><i style="width:${d.counts[s]/max*100}%"></i></div></td></tr>`).join('')+
   `</table><h3>Reminder gate</h3><p>${Object.entries(d.gates).map(([k,v])=>`<span class="tag ${k}">${k}: ${v}</span>`).join(' ')}</p>
   <h3>Reminders due (${d.due.length})</h3><p class="muted">Stage = Outreach Sent, due date reached, no reminder logged. Contacts named "Team" must get a named person first.</p>`+
@@ -75,8 +78,23 @@ function render(){const d=S.data;
   <a href="https://mail.google.com/mail/u/0/#drafts" target="_blank">Open Gmail drafts</a></div>`).join('');
  $('#inbox').innerHTML=`<h3>Label: CompanyProjectCoordinator (latest 60)</h3><table><tr><th>When</th><th>Dir</th><th>Company</th><th>Subject</th><th>AI intent</th><th>Suggested stage</th><th>Summary</th></tr>`+
   d.inbox.map(m=>`<tr><td>${esc(m.timestamp)}</td><td>${esc(m.direction)}</td><td>${esc(m.company)}</td><td>${esc(m.subject)}</td><td>${esc(m.aiintent)}</td><td>${esc(m.aisuggestedstage)}</td><td>${esc(m.aisummary)}</td></tr>`).join('')+`</table>`;
- leadsUI();
+ replyUI();leadsUI();
 }
+function replyUI(){const R=S.data.needsReply||[];
+ $('#toreply').innerHTML=`<h3>Emails waiting for your reply (${R.length})</h3>
+ <p class="muted">Oldest first. A thread leaves this list when you reply (here or in Gmail), or when you mark it as not needing a reply.</p>`+
+ (R.length?R.map((x,i)=>`<div class="card"><b>${esc(x.company)}</b> · ${esc(x.contact)} <span class="tag">${esc(x.stage)}</span>
+  <span class="tag ${x.days>=1?'late':''}">${x.days===0?'today':x.days+' day'+(x.days>1?'s':'')+' waiting'}</span> <span class="muted">${esc(x.date)}</span><br>
+  <b>${esc(x.subject)}</b><br><span class="muted">${esc(x.snippet)}</span>
+  ${x.intent?`<br><span class="tag">AI: ${esc(x.intent)}${x.suggested?' → '+esc(x.suggested):''}</span>`:''}
+  <p><button class="p" onclick="replyDraft(${i})">Draft reply</button>
+  <a href="https://mail.google.com/mail/u/0/#all/${esc(x.threadid)}" target="_blank" rel="noopener"><button class="s">Open in Gmail</button></a>
+  <button class="s" onclick="dismissM('${esc(x.messageid)}')">No reply needed</button></p></div>`).join(''):'<p>Nothing waiting. You are all caught up.</p>')}
+async function replyDraft(i){const x=S.data.needsReply[i];
+ try{toast('Loading email…');const m=await api('readMsg',{id:x.messageid});
+  $('#note').value='Email from '+x.company+' ('+(x.contact||'contact')+'), current stage '+x.stage+'. Subject: '+m.subject+'\n\nThey wrote:\n'+m.body+'\n\nDraft a personal reply.';
+  $('#channel').value='email';$('#proposal').innerHTML='';show('assistant');$('#analyse').click()}catch(e){toast(e.message)}}
+async function dismissM(id){try{await api('dismiss',{id});load()}catch(e){toast(e.message)}}
 function ptab(){const q=($('#q').value||'').toLowerCase(),sf=$('#sf').value;
  $('#ptab').innerHTML=`<table><tr><th>ID</th><th>Company</th><th>Contact</th><th>Stage</th><th>Gate</th><th>1st email</th><th>Reminder due</th><th>Last reply</th><th>Next action</th></tr>`+
  S.data.pipeline.filter(r=>(!sf||r.stage===sf)&&(!q||(r.company+r.contact+r.email).toLowerCase().includes(q))).map(r=>
@@ -122,8 +140,8 @@ async function save(withDraft){const p=S.prop;const cid=$('#p-co').value;
   } else toast('Sheet updated');
   $('#proposal').innerHTML='';$('#note').value='';S.data=null;
  }catch(e){toast(e.message)}}
-$('#saveS').onclick=()=>{localStorage.setItem('url',$('#s-url').value.trim());localStorage.setItem('token',$('#s-token').value.trim());toast('Saved');show('dashboard')};
+$('#saveS').onclick=()=>{localStorage.setItem('url',$('#s-url').value.trim());localStorage.setItem('token',$('#s-token').value.trim());toast('Saved');show('toreply')};
 $('#syncBtn').onclick=async()=>{try{const r=await api('sync');toast('Synced: '+JSON.stringify(r));load()}catch(e){toast(e.message)}};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
-$('#s-url').value=localStorage.getItem('url')||'';show(localStorage.getItem('url')?'dashboard':'settings');
+$('#s-url').value=localStorage.getItem('url')||'';show(localStorage.getItem('url')?'toreply':'settings');
 </script></body></html>
