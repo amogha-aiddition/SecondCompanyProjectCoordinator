@@ -23,6 +23,7 @@ button.s{background:#fff;border:1px solid var(--b);color:var(--b);border-radius:
 <button data-v="dashboard">Dashboard</button><button data-v="pipeline">Pipeline</button>
 <button data-v="assistant">AI Assistant</button><button data-v="drafts">Drafts</button>
 <button data-v="inbox">Inbox feed</button><button data-v="settings">Settings</button></nav>
+<button data-v="leads">Leads</button>
 <button class="s" id="syncBtn">Sync inbox now</button></header>
 <main>
 <section id="dashboard"></section>
@@ -36,6 +37,7 @@ button.s{background:#fff;border:1px solid var(--b);color:var(--b);border-radius:
 </section>
 <section id="drafts" hidden></section>
 <section id="inbox" hidden></section>
+<section id="leads" hidden></section>
 <section id="settings" hidden>
  <h3>Connection</h3>
  <p class="muted">Stored only in this browser. Nothing secret is in the GitHub repo.</p>
@@ -57,6 +59,7 @@ function show(v){document.querySelectorAll('main>section').forEach(s=>s.hidden=s
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
  if(!['settings','assistant'].includes(v))load()}
 async function load(){try{S.data=await api('getAll');render()}catch(e){toast(e.message)}}
+ 
 function render(){const d=S.data;
  const max=Math.max(1,...Object.values(d.counts));const total=d.pipeline.length;
  $('#dashboard').innerHTML=`<h3>Pipeline stages (${total} companies, ${d.today})</h3><table>`+
@@ -79,7 +82,23 @@ function ptab(){const q=($('#q').value||'').toLowerCase(),sf=$('#sf').value;
  `<tr><td>${esc(r.id)}</td><td>${esc(r.company)}</td><td>${esc(r.contact)}</td><td><span class="tag">${esc(r.stage)}</span></td><td><span class="tag ${esc(r.gate)}">${esc(r.gate)}</span></td><td>${esc(r.first)}</td><td>${esc(r.due)}</td><td>${esc(r.lastReply)} ${esc(r.intent)}</td><td>${esc(r.next)}</td></tr>`).join('')+`</table>`}
 async function remind(id){try{await api('reminderDraft',{company_id:id});toast('Draft created and labelled. Review it in Drafts.');load()}catch(e){toast(e.message)}}
 async function sendD(id){if(!confirm('Send this email now?'))return;try{await api('sendDraft',{draft_id:id});toast('Sent and logged');load()}catch(e){toast(e.message)}}
-async function discD(id){try{await api('discardDraft',{draft_id:id});load()}catch(e){toast(e.message)}}
+async function discD(id){try{await api('discardDraft',{draft_id:id});load()}catch(e){toast(e.message)}
+                        leadsUI();}
+function leadsUI(){const L=S.data.leads||[];
+ $('#leads').innerHTML=`<h3>Find companies and contacts</h3>
+ <div class="row"><input id="lq" placeholder="Optional focus, e.g. food and drink, Dublin charities"><input id="ln" type="number" value="8" min="1" max="12"></div>
+ <p><button class="p" onclick="findNew()">Find new companies (AdWorld &amp; Irish press)</button>
+ <button class="s" onclick="findCon()">Find contacts for next 4 uncontacted companies</button></p>
+ <p class="muted">Open each source link and check it before approving. Nothing enters the Pipeline until you click Approve. Searches can take up to a minute.</p>
+ <table><tr><th>Kind</th><th>Company</th><th>Contact</th><th>Role</th><th>Email</th><th>Why a fit</th><th>Source</th><th>Conf.</th><th></th></tr>`+
+ L.map(x=>`<tr><td>${esc(x.kind)}</td><td>${esc(x.company)}</td><td>${esc(x.contactname)}</td><td>${esc(x.role)}</td><td>${esc(x.email)}</td><td>${esc(x.whyfit)}</td>
+ <td>${String(x.sourceurl).startsWith('http')?`<a href="${esc(x.sourceurl)}" target="_blank" rel="noopener">link</a>`:''}</td><td>${esc(x.confidence)}</td>
+ <td><button class="s" onclick="apL(${x._row})">Approve</button> <button class="s" onclick="rjL(${x._row})">Reject</button></td></tr>`).join('')+`</table>`}
+async function findNew(){toast('Searching… this can take a minute');try{const r=await api('findLeads',{query:$('#lq').value,count:$('#ln').value});toast('Added '+r.added+' suggestions');load()}catch(e){toast(e.message)}}
+async function findCon(){toast('Searching…');try{const r=await api('findContacts');toast('Found results for '+r.added+' of '+(r.looked_up||0));load()}catch(e){toast(e.message)}}
+async function apL(r){try{await api('approveLead',{row:r});toast('Added to Pipeline');load()}catch(e){toast(e.message)}}
+async function rjL(r){try{await api('rejectLead',{row:r});load()}catch(e){toast(e.message)}}
+ 
 $('#analyse').onclick=async()=>{
  const text=$('#note').value.trim();if(!text)return;$('#proposal').innerHTML='Thinking…';
  try{if(!S.data)S.data=await api('getAll');S.prop=await api('parse',{text,channel:$('#channel').value});propUI()}catch(e){$('#proposal').innerHTML='';toast(e.message)}};
